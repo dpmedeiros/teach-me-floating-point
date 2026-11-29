@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IEEE 754-2019 audit and study plan</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../index.html">Course home</a>
+    <a href="../lessons/0001-inside-a-c-float.html">Lesson 1</a>
+    <a href="#clause-index">Clause index</a>
+    <a href="../index.html#fixed-point">Fixed-point and BCD</a>
+  </nav>
+  <header>
+    <h1>IEEE 754-2019 audit and study plan</h1>
+    <p class="lede">Start with small C experiments on Linux x86-64. Use worked examples and reference
+      software for parts of the standard the lab target lacks.</p>
+    <p>
+      <a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019 official page</a>
+      · <a href="https://ieeexplore.ieee.org/document/8766229">IEEE Xplore publication</a>
+      · <a href="https://store.accuristech.com/ieee/products/preview/2033371">Free preview with contents</a>
+    </p>
+  </header>
+
+  <section aria-labelledby="audit">
+    <h2 id="audit">Audit of the material available now</h2>
+    <ul>
+      <li><strong>Lesson 1.</strong> The normal binary32 field widths, bias, implied bit, decoding formula,
+        and worked encodings agree with §§2.1, 3.3, 3.4, and 3.6. The lesson now calls out when rounding is
+        needed (§4.3) and distinguishes the full significand from the stored fraction field.</li>
+      <li><strong>Format reference.</strong> Checked the binary32 and binary64 formulas, exponent ranges,
+        and the binary32 landmark words against §§3.3, 3.4, and 3.6. The quiet-NaN example uses the convention
+        described in §6.2.1 and used by x86.</li>
+      <li><strong>C and x86 lab.</strong> IEEE specifies the interchange encoding and character conversion
+        rules (§§3.4, 5.12). The x86 manual supplies the memory byte order. The C specification and lab probe
+        supply the evidence for <code>memcpy</code>, argument types, and the observed <code>printf</code> spelling.</li>
+    </ul>
+    <p class="source"><a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019</a>
+      · <a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel Volume 1, Chapter 4</a>
+      · <a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 draft, §§6.2.6.1 and 7.21.6.1</a></p>
+  </section>
+
+  <section aria-labelledby="foundations">
+    <h2 id="foundations">Representation and rounding</h2>
+    <p>Lesson 1 is available. Lessons 2 through 23 are proposed. Each entry ends with an exercise.</p>
+    <ol>
+      <li><strong><a href="../lessons/0001-inside-a-c-float.html">Inside a C float</a>.</strong>
+        Encode a normal binary32 value by hand, then recover its sign, stored exponent, and fraction field in C.</li>
+      <li><strong>The binary number line.</strong> Signed zero, subnormals, infinities, quiet and signaling NaNs.
+        Build a classifier for all ten signed or NaN classes in §5.7.2. Calculate the gap between the largest
+        subnormal and the smallest normal in binary32 and binary64.</li>
+      <li><strong>What a format promises.</strong> Scope and conformance, arithmetic versus interchange formats,
+        and the distinction between numerical data, their representations, and their encodings. Use §3.6 to
+        derive binary16 and binary128 parameters, then compare them with the extended and extendable rules
+        in §3.7. Look up the 1985, 2008, and 2019 conformance predicates. Explain why a C
+        <code>long double</code> needs a platform specification.</li>
+      <li><strong>Spacing and rounding directions.</strong> Use spacing in units in the last place (ULPs) to
+        round positive and negative halfway cases by hand. Compare the five directions and the binary
+        default. Ties-away is required for decimal arithmetic and optional as a selectable rounding direction
+        for binary arithmetic. Find which two binary32 values bracket the exact value 1/10.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="operations">
+    <h2 id="operations">Arithmetic, conversions, and text</h2>
+    <ol start="5">
+      <li><strong>How addition works.</strong> Align significands, add or subtract, normalize, then round.
+        Work through a toy format using guard, round, and sticky bits, which summarize the digits the answer
+        cannot store. Include cancellation and a carry into the exponent.</li>
+      <li><strong>Multiply, divide, square root, and fused multiply-add.</strong> Trace the intermediate
+        result and the destination rounding. Find inputs for which one fused operation and separate multiply
+        and add produce different results. Compare the destination-specific <code>formatOf</code> rules.</li>
+      <li><strong>Neighbors, scaling, and remainder.</strong> Predict <code>nextUp(-0)</code>, the sign of an
+        exact zero remainder, and <code>remainder(7, 2)</code>. Compare the floating and integer result forms
+        of <code>logB(0)</code>, then use <code>scaleB</code> to shift a binary value through the subnormal range.</li>
+      <li><strong>Conversions and integral rounding.</strong> Narrow and widen formats, convert between
+        radices and between floats and integers, and round to an integral value while keeping a floating
+        result. Compare the inexact-reporting variants with their quieter counterparts, including range
+        failures and signed and unsigned destinations.</li>
+      <li><strong>Decimal and hexadecimal text.</strong> Follow §5.12 through parsing, formatting, rounding,
+        and round-trip digit guarantees. Round-trip a binary32 value through hex and decimal.
+        Check the permitted spellings of special values and the rules at <var>H</var>, the number of significant
+        decimal digits an implementation supports for correctly rounded binary conversions.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="exception-lessons">
+    <h2 id="exception-lessons">Special values, comparisons, and exceptions</h2>
+    <ol start="10">
+      <li><strong>Signs, infinities, and NaN propagation.</strong> Predict signs for products, zero sums
+        and quotients. Trace the difference between copying or changing a sign bit and doing arithmetic
+        on a signaling NaN. Record when the standard leaves NaN sign or payload selection open.</li>
+      <li><strong>Comparison and total ordering.</strong> Fill out the quiet and signaling predicate tables
+        for equality, inequality, and unordered operands. Order signed zeros and quiet and signaling NaNs
+        with <code>totalOrder</code> and <code>totalOrderMag</code>. Identify which NaN ordering IEEE leaves
+        to the implementation and why total order is different from ordering every raw encoding.</li>
+      <li><strong>The five exceptions and sticky flags.</strong> Predict the result and flags for invalid,
+        divide-by-zero, overflow, underflow, and inexact. Compare exact and inexact tiny results.
+        Work a vector on which before- and after-rounding tininess detection differs. Exercise saving,
+        testing, raising, clearing, and restoring subsets of flags.</li>
+      <li><strong>Alternate handling.</strong> Model default handling, suppression and recording of flags,
+        result substitution, substitution with the product or quotient sign via <code>substituteXor</code>,
+        and <code>abruptUnderflow</code>. Trace one block under resuming, immediate, and delayed handlers,
+        including transfers that do not return. Compare abrupt underflow with x86 flush-to-zero and
+        input denormals-are-zero. Determine which handlers run for an exact tiny result under §8.3.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="decimal">
+    <h2 id="decimal">Decimal formats</h2>
+    <ol start="14">
+      <li><strong>Decimal storage.</strong> Read decimal32, decimal64, and decimal128 through the combination
+        field. Decode a three-digit group stored in ten bits with densely packed decimal (DPD), then compare
+        binary integer decimal (BID), which encodes the coefficient as an integer. Look up how canonical and
+        noncanonical encodings are treated and trace the re-encoding operations in §5.5.2.</li>
+      <li><strong>Decimal cohorts and quantum.</strong> A cohort groups representations of the same numeric
+        value. Quantum records the place value of the last significand digit. Predict the preferred exponent
+        of <code>1.20 + 3.4</code>, compare <code>1.0</code> and <code>1.00</code> with
+        <code>sameQuantum</code>, and choose operands that make <code>quantize</code> raise invalid.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="recommended">
+    <h2 id="recommended">Recommended operations</h2>
+    <p>Clause 9 recommends additional operations and allows languages and implementations to define
+      conforming extensions under §9.1. Use operation tables and reference models where a C library lacks
+      a corresponding operation.</p>
+    <ol start="16">
+      <li><strong>Additional mathematical functions.</strong> Use Table 9.1 to classify the exponential,
+        logarithmic, trigonometric, hyperbolic, power, root, and other functions. Build a special-case
+        matrix for <code>sinPi</code>, <code>pow</code>, and <code>powr</code>. Find one input that
+        distinguishes <code>rootn</code> from square root. Check the correct-rounding and exception rules
+        before assessing a math library's claim of conformance.</li>
+      <li><strong>Dynamic modes.</strong> Distinguish a statically scoped attribute from a mode a program can
+        change at run time. Save, restore, and reset modes in a lab. Trace a program with separate binary and
+        decimal rounding directions and identify which precedence and scope rules the language must supply.</li>
+      <li><strong>Reductions and augmented arithmetic.</strong> Vary the order of a sum or dot product and
+        examine <code>scaledProd</code> and <code>scaledProdSum</code>, which return a product and scale
+        factor. Then compute an augmented sum,
+        difference, and product, each of which returns a rounded result and its residual. Work a halfway case
+        under the special ties-toward-zero rule in §9.5.</li>
+      <li><strong>Minimums, maximums, and NaN payloads.</strong> Make a result-and-flag table for the
+        propagating, number-preferring, and magnitude forms with zeros and both NaN types. Study how 2019
+        replaced <code>minNum</code> and <code>maxNum</code>. Try <code>getPayload</code>,
+        <code>setPayload</code>, and <code>setPayloadSignaling</code> with an inadmissible payload.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="systems">
+    <h2 id="systems">C expression evaluation and verification</h2>
+    <ol start="20">
+      <li><strong>Where C rounds.</strong> Track widths through assignment, arguments, and return values.
+        Single-step an x87 build and a scalar SSE or AVX build where supported. Use a double-rounding
+        example to examine <code>preferredWidth</code> and compare contraction, reassociation, and
+        wider intermediates with the literal evaluation rules.</li>
+      <li><strong>Reproducible numerical results.</strong> Freeze a sequence of operations, formats, and
+        attributes and compare results and flags across two builds. State which flags §11 treats as
+        reproducible and which NaN and decimal properties a reproducible program must avoid depending on.
+        Use an Annex A reference to motivate a test of order-dependent sums.</li>
+      <li><strong>Debugging floating-point programs.</strong> Use Annex B's scenarios to isolate the first
+        exception and trace a NaN's origin. Use Annex C to find the rule for an unfamiliar operation and turn it
+        into a regression vector.</li>
+      <li><strong>Capstone.</strong> Implement a binary32 adder in C with integer operations. Compare
+        its bits and exception flags with Berkeley SoftFloat and use TestFloat-generated cases. Include exact
+        cancellation, halfway ties, subnormals, and invalid operations.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="clause-index">
+    <h2 id="clause-index">Clause index</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">IEEE 754-2019</th><th scope="col">Lesson numbers and coverage</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">§§1–2</th><td>1, 3. Terms, scope, and language versus implementation conformance.</td></tr>
+          <tr><th scope="row">§3</th><td>1–3, 14–15. Binary and decimal representations, format parameters,
+            and extended formats.</td></tr>
+          <tr><th scope="row">§4</th><td>4, 17. Rounding, scoped attributes, and runtime modes.</td></tr>
+          <tr><th scope="row">§§5.1–5.4</th><td>5–9, 14–15. Operation classes, decimal exponents, arithmetic,
+            and format-directed conversions.</td></tr>
+          <tr><th scope="row">§§5.5–5.7</th><td>2–3, 10–12, 14–15. Quiet sign operations, re-encoding,
+            comparisons, version and classification predicates, flags, and quantum comparison.</td></tr>
+          <tr><th scope="row">§§5.8–5.12</th><td>8–9, 11. Integers, integral rounding, comparisons,
+            total ordering, and text conversion.</td></tr>
+          <tr><th scope="row">§§6–8</th><td>2, 10, 12–13. Special operands, signs, exceptions, and alternate handling.</td></tr>
+          <tr><th scope="row">§9</th><td>16–19. Conforming extensions, math, modes, reductions, augmented
+            operations, minimums and maximums, and payloads.</td></tr>
+          <tr><th scope="row">§§10–11</th><td>20–21. Expression evaluation, optimization, and reproducibility.</td></tr>
+          <tr><th scope="row">Annexes A–C</th><td>21–23. Bibliography, debugging ideas, and operation lookup.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Use Annex C as an operation index while writing each lesson's examples. The annexes are informative.</p>
+  </section>
+</main>
+</body>
+</html>

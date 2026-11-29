@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Decimal-scaled integers in C</title>
+  <link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../../index.html#fixed-point">Fixed-point lessons</a>
+    <a href="0002-binary-fixed-point.html">Next · Binary scale</a>
+    <a href="#exercises">Exercises</a>
+  </nav>
+  <header>
+    <h1>Decimal-scaled integers in C</h1>
+    <p class="lede">Represent prices as integer cents and reject sums that exceed the integer range.</p>
+  </header>
+
+  <section aria-labelledby="scale">
+    <h2 id="scale">Choose the unit before choosing the type</h2>
+    <p>In <strong>fixed-point</strong> arithmetic, each stored integer counts a fixed unit. With a scale
+      divisor of 100, each step is one cent. Every value using the type shares that scale. A C
+      <code>int64_t</code> holds the integer, and the program supplies its meaning.</p>
+    <div class="equation">value in dollars = raw cents / 100</div>
+    <p>A charge of $19.99 is <code>1999</code> cents and a $2.50 credit is <code>-250</code> cents.
+      Since the scales match, adding the raw counts gives <code>1749</code>, or $17.49.
+      Values with fractions of a cent need a rounding rule. For example, a $1.00 charge split among
+      three people leaves one cent after assigning 33 cents each. The application decides who gets it.</p>
+    <p>When the input is decimal text, read it into cents directly. For example, split
+      <code>"19.99"</code> into 19 whole dollars and 99 cents. Multiplying a binary <code>double</code>
+      by 100 and casting to an integer can discard a cent. On the course target, the binary64 product
+      <code>0.29 * 100</code> is about <code>28.999999999999996</code>, which truncates to 28.</p>
+  </section>
+
+  <section aria-labelledby="payment-amounts">
+    <h2 id="payment-amounts">The scale belongs to the field</h2>
+    <p>A cent is a <strong>minor unit</strong> of the US dollar. Stripe takes USD amounts in cents,
+      so <code>1099</code> means $10.99. Its Japanese yen amounts use whole yen.
+      Keep the currency alongside the count so the program can apply the right scale.
+      <a href="https://docs.stripe.com/currencies#specify-amounts-in-api-requests">Stripe amount units</a></p>
+    <p>Microsoft BASIC PDS 7 for DOS offered a <code>CURRENCY</code> type with four decimal places
+      alongside its floating-point types.
+      <a href="https://ftp.zx.net.nz/pub/Patches/ftp.microsoft.com/MISC/KB/en-us/45/166.HTM">Microsoft BASIC numeric formats</a></p>
+    <p>A fixed-scale value can use different encodings. The packed-decimal field <code>12 34 5D</code>
+      with two fractional digits decodes to the integer <code>-12345</code> cents. The program can do
+      arithmetic on that integer and pack it again when writing the record.
+      <a href="0004-packed-bcd.html#current">COBOL packed-decimal example</a></p>
+  </section>
+
+  <section aria-labelledby="overflow">
+    <h2 id="overflow">Check the range before adding</h2>
+    <p>C signed overflow has undefined behavior. For a positive right operand, the largest safe
+      left operand is <code>INT64_MAX - rhs</code>. For a negative right operand, the smallest safe left
+      operand is <code>INT64_MIN - rhs</code>. Each bound calculation fits because you select it
+      using the sign of <code>rhs</code>.</p>
+    <p>Return a success flag and write the sum only when it fits. That gives the caller a way to reject
+      the transaction and keep its previous balance.</p>
+    <p class="source"><a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 draft
+      §§6.3.1.4 and 6.5, integer conversions and representability</a></p>
+  </section>
+
+  <section aria-labelledby="exercises">
+    <h2 id="exercises">Exercises</h2>
+    <div class="exercise">
+      <h3>1. Price and split</h3>
+      <p>Start with $12.75, add a $3.50 charge and subtract a $1.20 credit. Write the balance in cents.
+        Then divide the balance evenly among four people. How many cents remain after giving each person
+        the same whole-cent amount?</p>
+      <details>
+        <summary>Check the result</summary>
+        <p><code>1275 + 350 − 120 = 1505</code> cents. Give each person 376 cents and allocate the
+          remaining cent according to your application's rule.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>2. Implement checked addition</h3>
+      <p>Write <code>bool cents_add(int64_t lhs, int64_t rhs, int64_t *result)</code> from scratch.
+        The inputs are counts of cents and a valid output pointer. Return <code>true</code> and write
+        the sum when it fits. On overflow, return <code>false</code> and leave the pointed-to value alone.</p>
+      <p>Try <code>1999 + (-250)</code>, then the pairs <code>(INT64_MAX, 1)</code> and
+        <code>(INT64_MIN, -1)</code>. Before each overflow test, set the output to a known value and
+        check that it stays there.</p>
+      <details>
+        <summary>Compare with a runnable solution</summary>
+        <p>Save the code as <code>cents.c</code>.</p>
+        <pre><code id="solution-c">#include &lt;inttypes.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+/* Add two cent amounts. The caller supplies a valid result pointer.
+ * Return false on overflow and leave the result unchanged.
+ */
+bool cents_add(int64_t lhs, int64_t rhs, int64_t *result)
+{
+    if (rhs &gt; 0 &amp;&amp; lhs &gt; INT64_MAX - rhs) {
+        return false;
+    }
+    if (rhs &lt; 0 &amp;&amp; lhs &lt; INT64_MIN - rhs) {
+        return false;
+    }
+
+    *result = lhs + rhs;
+    return true;
+}
+
+int main(void)
+{
+    int64_t total;
+    if (!cents_add(1999, -250, &amp;total)) {
+        return 1;
+    }
+    printf("%" PRId64 "\n", total);
+
+    if (cents_add(INT64_MAX, 1, &amp;total) || total != 1749) {
+        return 1;
+    }
+    if (cents_add(INT64_MIN, -1, &amp;total) || total != 1749) {
+        return 1;
+    }
+
+    return 0;
+}</code></pre>
+        <pre><code>cc -std=c11 -Wall -Wextra -pedantic cents.c -o cents
+./cents</code></pre>
+        <pre><code id="solution-output">1749</code></pre>
+      </details>
+    </div>
+  </section>
+  <footer>
+    Bring your function or the first edge case that surprised you to our next chat.
+    <a href="0002-binary-fixed-point.html">Continue to binary fixed-point multiplication</a>.
+  </footer>
+</main>
+</body>
+</html>

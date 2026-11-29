@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saturating Q31 arithmetic in C</title>
+  <link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../../index.html#fixed-point">Fixed-point lessons</a>
+    <a href="0002-binary-fixed-point.html">Previous · Binary scale</a>
+    <a href="0004-packed-bcd.html">Next · Packed BCD</a>
+    <a href="#exercises">Exercises</a>
+  </nav>
+  <header>
+    <h1>Saturating Q31 arithmetic in C</h1>
+    <p class="lede">Scale a signed sample and clip the result to the range the format can hold.</p>
+  </header>
+
+  <section aria-labelledby="samples">
+    <h2 id="samples">Use the integer range for signals around zero</h2>
+    <p>In this lesson, <strong>Q31</strong> means <code>int32_t</code> storage with 31 fractional bits.
+      The value is the stored count divided by 2<sup>31</sup>. The representable interval is
+      −1 through 1 − 2<sup>−31</sup>.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Raw count</th><th scope="col">Value</th></tr></thead>
+        <tbody>
+          <tr><td><code>INT32_MIN</code></td><td>−1.0</td></tr>
+          <tr><td><code>0</code></td><td>0.0</td></tr>
+          <tr><td><code>1073741824</code></td><td>+0.5</td></tr>
+          <tr><td><code>INT32_MAX</code></td><td>1 − 2<sup>−31</sup></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Multiply the raw counts in <code>int64_t</code> and divide by 2<sup>31</sup> to return to Q31.
+      This example uses C division, so any fractional raw count is rounded toward zero.</p>
+  </section>
+
+  <section aria-labelledby="saturation">
+    <h2 id="saturation">Clip the result before narrowing</h2>
+    <p><strong>Saturation</strong> returns the nearest endpoint when a result exceeds the output range.
+      The exact product <code>−1 × −1</code> is <code>+1</code>, which would require the raw count
+      2,147,483,648. Clamp it to <code>INT32_MAX</code> before converting to <code>int32_t</code>.</p>
+    <p>The lower endpoint needs no guard in this multiply. A negative product has one negative operand
+      and one positive operand. The negative operand's magnitude is at most 1 and the positive one's
+      magnitude is less than 1, so their product stays above −1. Addition can exceed either endpoint.</p>
+    <p>In a signal pipeline, multiplying a sample of −0.75 by a gain of 0.5 gives −0.375, or a raw
+      count of −805,306,368 in Q31. Saturation applies when a result exceeds full scale. It lets the pipeline
+      keep producing samples and loses information at the endpoints. When an out-of-range result must be
+      reported to the caller, use a range check as in the <a href="0001-decimal-scaled-integers.html#overflow">cents lesson</a>.</p>
+    <p class="source"><a href="https://arm-software.github.io/CMSIS-DSP/v1.17.1/group__BasicMult.html">Arm CMSIS-DSP
+      documents a saturating Q31 vector multiply</a></p>
+  </section>
+
+  <section aria-labelledby="exercises">
+    <h2 id="exercises">Exercises</h2>
+    <div class="exercise">
+      <h3>1. Find the endpoint</h3>
+      <p>Work out the raw result of −1 times +0.5. Then predict the result of −1 times −1,
+        both before and after saturation. Which answer changes if the format uses checked arithmetic?</p>
+      <details>
+        <summary>Check the endpoint calculation</summary>
+        <p>The first result is −0.5, or raw −1,073,741,824. The second would be raw 2,147,483,648,
+          so it saturates to 2,147,483,647. A checked multiply would report overflow for the second pair.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>2. Implement a saturating multiply</h3>
+      <p>Write <code>int32_t q31_mul_sat(int32_t lhs, int32_t rhs)</code>. Take two Q31 raw counts and
+        return the product rounded toward zero and clipped to range. Try <code>−0.75 × 0.5</code>,
+        <code>−1 × −1</code>, and raw operands <code>3</code> and <code>-1073741824</code>. The last
+        pair gives −1.5 raw units before division discards the fractional part.</p>
+      <details>
+        <summary>Compare with a runnable solution</summary>
+        <p>Save the code as <code>q31.c</code>.</p>
+        <pre><code id="solution-c">#include &lt;inttypes.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+/* Multiply raw Q31 values, truncate toward zero and saturate to the Q31 range. */
+int32_t q31_mul_sat(int32_t lhs, int32_t rhs)
+{
+    const int64_t scale = INT64_C(2147483648);
+    const int64_t product = (int64_t)lhs * rhs;
+    const int64_t scaled = product / scale;
+
+    /* The smallest product comes from INT32_MIN times INT32_MAX and
+     * rescales to -INT32_MAX. Only the upper limit needs a check.
+     */
+    if (scaled &gt; INT32_MAX) {
+        return INT32_MAX;
+    }
+
+    return (int32_t)scaled;
+}
+
+int main(void)
+{
+    /* -0.75 times 0.5. */
+    printf("%" PRId32 "\n", q31_mul_sat(-1610612736, 1073741824));
+
+    /* -1 times -1 saturates to INT32_MAX. */
+    printf("%" PRId32 "\n", q31_mul_sat(INT32_MIN, INT32_MIN));
+
+    /* The rescaled raw product is -1.5 before truncation. */
+    printf("%" PRId32 "\n", q31_mul_sat(3, -1073741824));
+    return 0;
+}</code></pre>
+        <pre><code>cc -std=c11 -Wall -Wextra -pedantic q31.c -o q31
+./q31</code></pre>
+        <pre><code id="solution-output">-805306368
+2147483647
+-1</code></pre>
+      </details>
+    </div>
+  </section>
+
+  <section aria-labelledby="native">
+    <h2 id="native">Compiler types and x86 instructions</h2>
+    <p>On supported targets, GNU C provides <code>_Fract</code> for fractional types,
+      <code>_Accum</code> for types with integral and fractional parts, and <code>_Sat</code> to
+      request saturation. Their availability and formats depend on the target. The integer code in this
+      lesson specifies its scale and saturation directly and runs with a C11 compiler on the course target.</p>
+    <p class="source"><a href="https://gcc.gnu.org/onlinedocs/gcc/Fixed-Point.html">GCC manual, Fixed-Point Types</a></p>
+    <p>x86 also has integer instructions useful for fixed-point arithmetic. The SSE2 form of
+      <code>PADDSW</code> adds corresponding signed 16-bit counts and saturates each result. If you
+      interpret those counts as samples with 15 fractional bits, the instruction implements saturated
+      addition at that scale. Your code supplies the scale.</p>
+    <p class="source"><a href="https://cdrdv2-public.intel.com/835757/325383-sdm-vol-2abcd.pdf">Intel instruction
+      reference, PADDSB and PADDSW</a></p>
+  </section>
+  <footer>
+    Bring an example of a result you would clamp or report to the caller.
+    <a href="0004-packed-bcd.html">Continue to packed BCD</a>.
+  </footer>
+</main>
+</body>
+</html>

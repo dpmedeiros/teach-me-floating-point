@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inside a C float · Floating-point from the bits up</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../index.html">Course roadmap</a>
+    <a href="../reference/ieee-binary-formats.html">Format reference</a>
+    <a href="#exercises">Exercises</a>
+  </nav>
+
+  <header>
+    <h1>Inside a C <code>float</code></h1>
+    <p class="lede">Predict the four bytes of <code>-13.25f</code>, then check them with a C program.</p>
+  </header>
+
+  <section aria-labelledby="place-value">
+    <h2 id="place-value">Start with powers of two</h2>
+    <p>The binary point separates whole powers of two from fractional powers. The first position to its right is
+      worth <sup>1</sup>⁄<sub>2</sub>, the second <sup>1</sup>⁄<sub>4</sub>, and the third
+      <sup>1</sup>⁄<sub>8</sub>. Each step right halves the weight.</p>
+    <div class="equation">1101.01<sub>2</sub> = 8 + 4 + 1 + 1/4 = 13.25</div>
+    <p>Move the point until the first <code>1</code> is the only digit before it. Here it moves three places left,
+      so multiplying by 2<sup>3</sup> restores the original value. Moving three places right would call for
+      2<sup>−3</sup>. This is <strong>normalization</strong>, writing the value with a single leading
+      <code>1</code> and a separate power of two.</p>
+    <div class="equation">1101.01<sub>2</sub> = 1.10101<sub>2</sub> × 2<sup>3</sup></div>
+    <p>The <strong>significand</strong> is the whole multiplier <code>1.10101</code><sub>2</sub>. Its
+      <strong>fraction</strong> is the part after the binary point, <code>0.10101</code><sub>2</sub> or 21/32.
+      The <strong>exponent</strong> is 3, so the scale is 2<sup>3</sup>. With the same significand and exponent 2,
+      the value is half as large.</p>
+    <p class="source"><a href="https://dlmf.nist.gov/3.1">NIST §3.1, normalized binary values</a></p>
+  </section>
+
+  <section aria-labelledby="packing">
+    <h2 id="packing">Pack the 32-bit word</h2>
+    <p>On the course's Linux x86-64 C target, a stored <code>float</code> uses <strong>binary32</strong>, a 32-bit format
+      defined by IEEE 754. A <strong>normal</strong> value uses an implied leading <code>1</code> and a stored
+      exponent code from 1 through 254.</p>
+    <ol>
+      <li>Use sign bit <var>s</var> = 1 for a negative value, or 0 for a positive value.</li>
+      <li>Store <var>B</var> = <var>e</var> + 127. The fixed offset 127 is the <strong>bias</strong>.
+        It lets the exponent field hold an unsigned code even when the actual exponent <var>e</var> is negative.
+        Here, <var>B</var> = 130 = <code>10000010</code><sub>2</sub>.</li>
+      <li>For this exact value, store <code>10101</code> and pad it on the right with zeros to 23 bits. This is the
+        <strong>fraction field</strong>, which IEEE 754 calls the trailing significand field. The normal exponent
+        code tells you to restore the leading <code>1</code>, giving 24 bits of precision.</li>
+    </ol>
+
+    <figure>
+      <div class="bit-fields">
+        <div class="sign"><span>Sign · bit 31</span><b>1</b></div>
+        <div class="exponent"><span>Stored exponent · bits 30 to 23</span><b>10000010</b></div>
+        <div class="fraction"><span>Fraction field · bits 22 to 0</span><b>10101000000000000000000</b></div>
+      </div>
+      <figcaption>Fields for <code>-13.25f</code>, shown from the most significant bit to the least.</figcaption>
+    </figure>
+
+    <p>Some sources call the full significand the <strong>mantissa</strong>. Others use <em>mantissa</em> for
+      the 23 stored fraction bits. In this course, <em>significand</em> means the full multiplier and
+      <em>fraction field</em> means the stored bits.</p>
+    <p class="source"><a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019 §3.4, binary fields</a>
+      · <a href="https://docs.nvidia.com/cuda/nvmath-python/0.9.0/tutorials/notebooks/matmul/04_fp8.html">NVIDIA,
+        significand terminology</a>
+      · <a href="https://www.intel.com/content/www/us/en/docs/oneapi-fpga-add-on/developer-guide/2024-0/dt-types-ap-float.html">Intel,
+        stored field terminology</a></p>
+
+    <p>Join the fields and group the bits in fours to write the word in hex. A hex digit can span two fields.</p>
+    <div class="equation">1100 0001 0101 0100 0000 0000 0000 0000 → 0xc1540000</div>
+    <p>To go the other way, read the fraction field as an unsigned integer <var>F</var>. Its binary fraction is
+      <var>F</var> / 2<sup>23</sup>. For 1 ≤ <var>B</var> ≤ 254, the value is</p>
+    <div class="equation">(−1)<sup>s</sup> × (1 + F / 2<sup>23</sup>) × 2<sup>B − 127</sup></div>
+    <p>Here <code>0x540000 / 2<sup>23</sup></code> is <sup>21</sup>⁄<sub>32</sub>, so the value is
+      −(1 + 21/32) × 8 = −13.25. Adjacent fraction codes within the same normal exponent differ in magnitude by
+      2<sup>e − 23</sup>. Each step up in the exponent doubles that gap.</p>
+    <p>Here the value fits exactly. If a value lies between two representable numbers, the rounding rule
+      determines which value gets stored.</p>
+    <p>Exponent codes 0 and 255 have separate decoding rules. The
+      <a href="../reference/ieee-binary-formats.html#classes">class table</a> lists them for when you need them.</p>
+    <p class="source"><a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel architecture manual, Volume 1,
+      Chapter 4, single-precision encoding</a></p>
+  </section>
+
+  <section aria-labelledby="c-probe">
+    <h2 id="c-probe">Read the bytes in C</h2>
+    <p>A stored object's bytes are its <strong>object representation</strong>. On x86, the bytes of a binary32
+      <code>float</code> are <strong>little-endian</strong>, so the least significant byte has the lowest address.
+      That means the word <code>0xc1540000</code> occupies memory in the order <code>00 00 54 c1</code>.</p>
+    <p>Save this as <code>inspect.c</code>. The first <code>memcpy</code> copies the representation into a
+      <code>uint32_t</code> so you can print the raw word. The second copies it into an array so you can walk the
+      bytes in address order.</p>
+    <pre><code id="inspect-c">#include &lt;inttypes.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    const float sample = -13.25f;
+    uint32_t word;
+    unsigned char bytes[sizeof sample];
+    _Static_assert(sizeof word == sizeof sample, "Expected a 32-bit float");
+
+    memcpy(&amp;word, &amp;sample, sizeof word);
+    memcpy(bytes, &amp;sample, sizeof bytes);
+
+    printf("word  = 0x%08" PRIx32 "\n", word);
+    printf("bytes =");
+    for (size_t i = 0; i &lt; sizeof bytes; ++i) {
+        printf(" %02x", (unsigned)bytes[i]);
+    }
+    putchar('\n');
+    printf("value = %a\n", (double)sample);
+}</code></pre>
+    <pre><code>cc -std=c11 -Wall -Wextra -pedantic inspect.c -o inspect
+./inspect</code></pre>
+    <p>On the course target, the probe prints</p>
+    <pre><code id="inspect-output">word  = 0xc1540000
+bytes = 00 00 54 c1
+value = -0x1.a8p+3</code></pre>
+    <p>The last line writes the value in hexadecimal scientific notation. In <code>%a</code> output,
+      <code>p+3</code> means × 2<sup>3</sup>. Each hex digit to the right of the point corresponds to four
+      binary digits, so <code>1.a8</code><sub>16</sub> is <code>1.10101000</code><sub>2</sub>.
+      Here the <code>float</code> converts exactly to <code>double</code>, the argument type <code>%a</code> expects.</p>
+    <p class="source">
+      <a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 draft §§6.2.6.1, 6.5.2.2,
+      7.21.6.1, and 7.24.2.1</a>
+      · <a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel architecture manual, Volume 1, Chapter 4,
+      byte order for floating-point data</a>
+    </p>
+  </section>
+
+  <section aria-labelledby="when-floating">
+    <h2 id="when-floating">Why let the point move?</h2>
+    <p>The gap from 1 to the next larger binary32 value is 2<sup>−23</sup>. At 1,024, the gap to the
+      next larger value is 2<sup>−13</sup>. The adjustable step lets one type represent values across
+      a wide range of magnitudes. For example, the BLAS routine <code>DGEMM</code> uses double precision
+      for matrix multiplication. The exponent gives the arithmetic range, and the algorithm still needs
+      a precision that meets its error budget.
+      <a href="https://www.netlib.org/lapack/explore-html/dd/d09/group__gemm_ga1e899f8453bcbfde78e91a86a2dab984.html">Reference BLAS, DGEMM</a></p>
+    <p>A fraction has a finite binary expansion when its denominator, in lowest terms, is a power of two.
+      For <code>13.25</code> that denominator is 4. For <code>0.1</code> it is 10, so the binary digits repeat
+      and the format stores a rounded value. If every input and output is measured in whole cents, the
+      <a href="fixed-point/0001-decimal-scaled-integers.html">decimal fixed-point lesson</a> shows how to
+      keep those amounts exact.</p>
+  </section>
+
+  <section aria-labelledby="exercises">
+    <h2 id="exercises">Exercises</h2>
+    <div class="exercise">
+      <h3>1. Encode and decode by hand</h3>
+      <ol type="a">
+        <li>Encode <code>0.15625f</code>. Start from 5/32, write the exact binary fraction, then give the
+          normalized significand, actual exponent, three fields, and hex word.</li>
+        <li>Decode <code>0xc1100000</code>. Split it into fields and recover the exact value. Write down the
+          actual exponent separately from the stored exponent.</li>
+        <li>In part b, give the full significand and the fraction as two numbers. If you lower the stored
+          exponent by one and leave the sign and fraction bits alone, what value do you get?</li>
+      </ol>
+      <details>
+        <summary>Check the hand calculations</summary>
+        <p><strong>a.</strong> 5/32 = 1/8 + 1/32 = <code>0.00101</code><sub>2</sub>. Normalize to
+          <code>1.01</code><sub>2</sub> × 2<sup>−3</sup>. The sign is 0, <var>B</var> = 124, and the fraction
+          starts with <code>01</code> followed by 21 zeros.</p>
+        <pre><code>0 | 01111100 | 01000000000000000000000  →  0x3e200000</code></pre>
+        <p><strong>b.</strong> The sign is 1, <var>B</var> = 130, and <var>F</var> = <code>0x100000</code>.
+          So <var>e</var> = 3 and <var>F</var> / 2<sup>23</sup> = 1/8.
+          The value is −(1 + 1/8) × 8 = −9.</p>
+        <p><strong>c.</strong> The fraction is 1/8 and the significand is 1 + 1/8 = 9/8. Reducing <var>B</var>
+          to 129 makes <var>e</var> = 2, so the value is −(9/8) × 4 = −4.5.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>2. Extract the fields in C</h3>
+      <p>In the program above, write a function <code>static void print_fields(float value)</code>. Copy the
+        representation into a <code>uint32_t</code>, then extract sign, stored exponent, and fraction with shifts
+        and masks. Print sign and stored exponent in decimal and fraction as six hex digits. Call it with
+        <code>-13.25f</code>, <code>0.15625f</code>, and the value you decoded in part 1b.</p>
+      <details>
+        <summary>Check the expected output</summary>
+        <pre><code id="fields-output">s=1 B=130 F=0x540000
+s=0 B=124 F=0x200000
+s=1 B=130 F=0x100000</code></pre>
+      </details>
+      <details>
+        <summary>Compare with one implementation</summary>
+        <pre><code id="fields-c">static void print_fields(float value)
+{
+    uint32_t word;
+    memcpy(&amp;word, &amp;value, sizeof word);
+
+    const unsigned sign = (unsigned)(word &gt;&gt; 31);
+    const unsigned biased_exponent = (unsigned)((word &gt;&gt; 23) &amp; UINT32_C(0xff));
+    const uint32_t fraction = word &amp; UINT32_C(0x007fffff);
+
+    printf("s=%u B=%u F=0x%06" PRIx32 "\n", sign, biased_exponent, fraction);
+}</code></pre>
+        <p>The exponent mask removes the sign bit, which is still present after shifting the word right by 23.</p>
+      </details>
+    </div>
+    <p>Tomorrow, try decoding <code>0x3fc00000</code> from memory. Show your field split and arithmetic.
+      Bring your answers, C code, or the first step where you got stuck to our next chat.</p>
+    <details>
+      <summary>Check the recall exercise</summary>
+      <p><var>s</var> = 0, <var>B</var> = 127, and <var>F</var> = <code>0x400000</code>. The value is
+        (1 + 1/2) × 2<sup>0</sup> = 1.5.</p>
+    </details>
+  </section>
+
+  <footer>
+    Read Intel Volume 1, Chapter 4, the floating-point data types and Table 4-3. Trace the sign and exponent
+    columns for the single-precision format. <a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel
+    architecture manual</a>.
+    <p><a href="../index.html#fixed-point">Fixed-point and BCD in C</a> shows what happens when the scale is
+      chosen once for the whole type.</p>
+  </footer>
+</main>
+</body>
+</html>

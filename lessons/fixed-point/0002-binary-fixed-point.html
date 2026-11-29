@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Binary fixed-point multiplication in C</title>
+  <link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../../index.html#fixed-point">Fixed-point lessons</a>
+    <a href="0001-decimal-scaled-integers.html">Previous · Decimal scale</a>
+    <a href="0003-saturating-q31.html">Next · Saturation</a>
+    <a href="#exercises">Exercises</a>
+  </nav>
+  <header>
+    <h1>Binary fixed-point multiplication in C</h1>
+    <p class="lede">Multiply two scaled integers, recover the original scale, and check whether the result fits.</p>
+  </header>
+
+  <section aria-labelledby="format">
+    <h2 id="format">Put the point sixteen places from the right</h2>
+    <p>Use a signed <code>int32_t</code> with 16 fractional bits. Its value is the stored integer divided
+      by 2<sup>16</sup>, or 65,536. This lesson calls it <strong>Q16.16</strong>, counting the sign bit
+      in the first number. Some libraries call the same layout <strong>Q15.16</strong> and count the sign
+      bit separately. Specify the signed type and the number of fractional bits when you define a format.</p>
+    <div class="equation">raw 0x00018000 = 98,304 → 98,304 / 65,536 = 1.5</div>
+    <p>The step is 2<sup>−16</sup> throughout the range, from −32,768 to 32,768 − 2<sup>−16</sup>.
+      In IEEE binary32, the stored exponent changes the step. In binary fixed-point, the program chooses
+      one step for the whole type.</p>
+    <p class="source"><a href="https://onlinedocs.microchip.com/oxy/GUID-9A1A39D4-F5A9-4AB5-89CC-20C51E2EECD5-en-US-2/GUID-95E9D1C6-B2E2-4086-9E56-1D468B7F83ED.html">Microchip
+      Q-format definitions</a></p>
+  </section>
+
+  <section aria-labelledby="multiply">
+    <h2 id="multiply">Widen, multiply, and rescale</h2>
+    <p>Each operand contributes a divisor of 65,536. The raw product therefore has a divisor of
+      65,536 squared. Divide that integer product by 65,536 to get back to the original scale.</p>
+    <div class="equation">1.5 × (−2.25) → (98,304 × −147,456) / 65,536 → raw −221,184 → −3.375</div>
+    <p>Convert an operand to <code>int64_t</code> <em>before</em> multiplying. Every product of two
+      signed 32-bit integers fits in a signed 64-bit integer. In C, integer division discards the fractional
+      part, so a rescaled result of −1.5 raw units becomes −1. After dividing, check the result against
+      <code>INT32_MIN</code> and <code>INT32_MAX</code> before converting it back.</p>
+    <p class="source"><a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 draft
+      §§6.3.1.3 and 6.5.5, integer conversions and division</a></p>
+    <p>FreeType scales font design units into fractional pixels using a 16.16 factor. Its
+      <code>FT_MulFix</code> operation uses the same scale divisor. A factor of <code>0x00018000</code>
+      represents 1.5, so multiplying a count of 10 by that factor yields a scaled count of 15.
+      <a href="https://freetype.org/freetype2/docs/reference/ft2-computations.html#ft_mulfix">FreeType, FT_MulFix</a></p>
+  </section>
+
+  <section aria-labelledby="exercises">
+    <h2 id="exercises">Exercises</h2>
+    <div class="exercise">
+      <h3>1. Predict a product and a rounding decision</h3>
+      <p>Encode 1.25 and −0.5 as raw integers, then predict their product in raw units and as a real value.
+        Now multiply raw counts <code>3</code> and <code>-32768</code>. What does the result become
+        after rescaling toward zero?</p>
+      <details>
+        <summary>Check your calculations</summary>
+        <p>The first raw operands are 81,920 and −32,768. The rescaled result is −40,960, or −0.625.
+          In the second case, the exact rescaled count is −1.5 and C division gives −1.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>2. Implement the checked multiply</h3>
+      <p>Write <code>bool fixed16_mul(int32_t lhs, int32_t rhs, int32_t *result)</code>. Given two raw
+        counts and a valid output pointer, write the rescaled count and return <code>true</code> when it
+        fits. If the rescaled integer is out of range, return <code>false</code> and leave the output value alone.</p>
+      <p>Try the paper cases, then multiply <code>INT32_MAX</code> and a raw count of <code>131072</code>
+        (2.0). Repeat with <code>INT32_MIN</code>. Both products must report overflow in the output format.</p>
+      <details>
+        <summary>Compare with a runnable solution</summary>
+        <p>Save the code as <code>fixed16.c</code>.</p>
+        <pre><code id="solution-c">#include &lt;inttypes.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+/* Multiply raw values with 16 fractional bits and truncate toward zero.
+ * The caller supplies a valid result pointer. On overflow, return false
+ * and leave the result unchanged.
+ */
+bool fixed16_mul(int32_t lhs, int32_t rhs, int32_t *result)
+{
+    const int64_t scale = INT64_C(65536);
+    const int64_t product = (int64_t)lhs * rhs;
+    const int64_t scaled = product / scale;
+
+    if (scaled &lt; INT32_MIN || scaled &gt; INT32_MAX) {
+        return false;
+    }
+
+    *result = (int32_t)scaled;
+    return true;
+}
+
+int main(void)
+{
+    int32_t result;
+
+    /* 1.5 times -2.25. */
+    if (!fixed16_mul(98304, -147456, &amp;result)) {
+        return 1;
+    }
+    printf("%" PRId32 "\n", result);
+
+    /* The rescaled raw product is -1.5 before truncation. */
+    if (!fixed16_mul(3, -32768, &amp;result)) {
+        return 1;
+    }
+    printf("%" PRId32 "\n", result);
+
+    if (fixed16_mul(INT32_MAX, 131072, &amp;result) || result != -1) {
+        return 1;
+    }
+
+    return 0;
+}</code></pre>
+        <pre><code>cc -std=c11 -Wall -Wextra -pedantic fixed16.c -o fixed16
+./fixed16</code></pre>
+        <pre><code id="solution-output">-221184
+-1</code></pre>
+      </details>
+    </div>
+  </section>
+  <footer>
+    Bring your result for the negative fractional case if your program and hand calculation differ.
+    <a href="0003-saturating-q31.html">Continue to a saturating format</a>.
+  </footer>
+</main>
+</body>
+</html>

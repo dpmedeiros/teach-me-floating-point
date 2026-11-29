@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IEEE 754 binary32 and binary64 · Format reference</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../lessons/0001-inside-a-c-float.html">Inside a C float</a>
+    <a href="../index.html">Course roadmap</a>
+  </nav>
+  <header>
+    <h1>IEEE 754 binary32 and binary64</h1>
+    <p class="lede">Read the fields from the most significant bit. Classify the exponent code before calculating a value.</p>
+  </header>
+
+  <section aria-labelledby="fields">
+    <h2 id="fields">Field positions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Field or parameter</th><th scope="col">binary32</th><th scope="col">binary64</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">C type on the lab target</th><td><code>float</code></td><td><code>double</code></td></tr>
+          <tr><th scope="row">Sign <var>s</var></th><td>Bit 31</td><td>Bit 63</td></tr>
+          <tr><th scope="row">Stored exponent <var>B</var></th><td>Bits 30 to 23</td><td>Bits 62 to 52</td></tr>
+          <tr><th scope="row">Fraction field <var>F</var></th><td>Bits 22 to 0</td><td>Bits 51 to 0</td></tr>
+          <tr><th scope="row">Fraction width <var>t</var></th><td>23</td><td>52</td></tr>
+          <tr><th scope="row">Exponent bias</th><td>127</td><td>1023</td></tr>
+          <tr><th scope="row">All-ones exponent code</th><td>255</td><td>2047</td></tr>
+          <tr><th scope="row">Precision for normal values</th><td>24 bits</td><td>53 bits</td></tr>
+          <tr><th scope="row">Actual normal exponent range</th><td>−126 to +127</td><td>−1022 to +1023</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="classes">
+    <h2 id="classes">Decode by exponent code</h2>
+    <p>Read the fraction field as an unsigned integer <var>F</var>. The fraction is
+      <var>f</var> = <var>F</var> / 2<sup>t</sup>. The full significand is 1 + <var>f</var> for normals and
+      <var>f</var> for subnormals. For signed values, <var>s</var> = 0 is positive and <var>s</var> = 1 is negative.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Exponent code <var>B</var></th><th scope="col">Fraction</th>
+            <th scope="col">Class</th><th scope="col">Value</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Zero</td><td>Zero</td><th scope="row">Signed zero</th><td>+0 or −0</td></tr>
+          <tr><td>Zero</td><td>Nonzero</td><th scope="row">Subnormal</th>
+            <td>(−1)<sup>s</sup> × f × 2<sup>1 − bias</sup></td></tr>
+          <tr><td>Between zero and all ones</td><td>Any</td><th scope="row">Normal</th>
+            <td>(−1)<sup>s</sup> × (1 + f) × 2<sup>B − bias</sup></td></tr>
+          <tr><td>All ones</td><td>Zero</td><th scope="row">Infinity</th><td>+∞ or −∞</td></tr>
+          <tr><td>All ones</td><td>Nonzero</td><th scope="row">NaN</th><td>Not a number</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="landmarks">
+    <h2 id="landmarks">Binary32 landmarks</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Word</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0x80000000</code></td><td>−0</td></tr>
+          <tr><td><code>0x00000001</code></td><td>Smallest positive subnormal, 2<sup>−149</sup></td></tr>
+          <tr><td><code>0x00800000</code></td><td>Smallest positive normal, 2<sup>−126</sup></td></tr>
+          <tr><td><code>0x3f800000</code></td><td>1.0</td></tr>
+          <tr><td><code>0x7f7fffff</code></td><td>Largest finite positive value, (2 − 2<sup>−23</sup>) × 2<sup>127</sup></td></tr>
+          <tr><td><code>0x7f800000</code></td><td>+∞</td></tr>
+          <tr><td><code>0x7fc00000</code></td><td>One quiet NaN encoding on x86</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Within one normal exponent, adjacent fraction codes differ in magnitude by 2<sup>B − bias − t</sup>.
+      On x86, the least significant byte comes first in memory.</p>
+  </section>
+
+  <footer>
+    <a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019 §3.4</a>
+    · <a href="https://dlmf.nist.gov/3.1">NIST §3.1 and Figure 3.1.1</a>
+    · <a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel Volume 1, Chapter 4</a>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Floating-point from the bits up · Course roadmap</title>
+  <link rel="stylesheet" href="assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="lessons/0001-inside-a-c-float.html">Start Lesson 1</a>
+    <a href="reference/ieee-binary-formats.html">Format reference</a>
+    <a href="reference/ieee-754-study-plan.html">IEEE 754 study plan</a>
+    <a href="#fixed-point">Fixed-point and BCD</a>
+  </nav>
+  <header>
+    <h1>Floating-point from the bits up</h1>
+    <p class="lede">Read the bits of a C <code>float</code>, then work up to predicting what x86 instructions
+      do with those bits.</p>
+  </header>
+  <section aria-labelledby="available">
+    <h2 id="available">Start here</h2>
+    <p><a href="lessons/0001-inside-a-c-float.html">Lesson 1. Inside a C <code>float</code></a></p>
+    <p>Encode and decode a normal binary32 value by hand. Check your work against the bytes a C program reads.</p>
+  </section>
+  <section aria-labelledby="planned">
+    <h2 id="planned">Course roadmap</h2>
+    <p>The next proposed lesson classifies signed zeros, subnormals, infinities, and NaNs. From there, the course
+      covers rounding and arithmetic, decimal formats, obscure operations, and reproducibility on x86. It ends
+      with a binary32 adder in C tested against a reference implementation.</p>
+    <p><a href="reference/ieee-754-study-plan.html">Read the lesson sequence and clause-by-clause IEEE 754 coverage</a></p>
+  </section>
+  <section aria-labelledby="fixed-point">
+    <h2 id="fixed-point">Fixed-point and BCD in C</h2>
+    <p>Choose a scale for a bounded range, decide how to handle overflow, and decode decimal digits from
+      hardware or record formats. Start after Lesson 1 if you want to compare fixed and floating binary points.</p>
+    <ol>
+      <li><a href="lessons/fixed-point/0001-decimal-scaled-integers.html">Decimal-scaled integers</a>.
+        Add prices stored as cents and check for signed overflow.</li>
+      <li><a href="lessons/fixed-point/0002-binary-fixed-point.html">Binary fixed-point multiplication</a>.
+        Multiply in a wider type, restore the binary scale, and reject out-of-range results.</li>
+      <li><a href="lessons/fixed-point/0003-saturating-q31.html">Saturating Q31 arithmetic</a>.
+        Clip a sample to fit and compare the explicit C implementation with compiler-provided types.</li>
+      <li><a href="lessons/fixed-point/0004-packed-bcd.html">Packed binary-coded decimal</a>.
+        Write a codec and read examples from current clock chips, COBOL records, and the PC/AT BIOS.
+        Trace the native x86 decimal instructions and
+        <a href="lessons/fixed-point/0004-packed-bcd.html#choose">compare when to use BCD, fixed-point, and floating-point</a>.</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

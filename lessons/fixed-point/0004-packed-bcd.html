@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packed binary-coded decimal in C</title>
+  <link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body>
+<main>
+  <nav aria-label="Course">
+    <a href="../../index.html#fixed-point">Fixed-point lessons</a>
+    <a href="0003-saturating-q31.html">Previous · Saturation</a>
+    <a href="#choose">Choosing a representation</a>
+    <a href="#exercises">Exercises</a>
+  </nav>
+  <header>
+    <h1>Packed binary-coded decimal in C</h1>
+    <p class="lede">Decode a packed byte and decide when to keep BCD or convert it for arithmetic.</p>
+  </header>
+
+  <section aria-labelledby="digits">
+    <h2 id="digits">One decimal digit in each half of the byte</h2>
+    <p><strong>Binary-coded decimal</strong> (BCD) encodes each decimal digit separately. In this
+      unsigned packed form, each four-bit half of the byte, called a <strong>nibble</strong>, holds
+      one digit from 0 through 9. The high nibble holds tens and the low nibble holds ones.</p>
+    <div class="equation">decimal 42 → 0100 | 0010 → packed byte 0x42</div>
+    <p>The same byte interpreted as an unsigned binary integer means 66, since <code>4 × 16 + 2 = 66</code>.
+      As BCD, it means <code>4 × 10 + 2 = 42</code>. Just 100 of the 256 byte patterns have two valid
+      BCD digits. For example, <code>0x4a</code> has a low nibble of 10 and fails validation.</p>
+    <p>Ordinary C arithmetic follows the binary interpretation of the byte. It gives
+      <code>0x09 + 0x01 == 0x0a</code>. To get the BCD result <code>0x10</code>, decode both bytes,
+      add the decimal values as integers, then encode the sum.</p>
+  </section>
+
+  <section aria-labelledby="current">
+    <h2 id="current">Where BCD still shows up</h2>
+    <ul>
+      <li><strong>Real-time clock chips.</strong> NXP lists the PCF85263A as active and specifies
+        BCD calendar registers. In its seconds register, bit 7 reports an oscillator stop. Read that
+        status separately, mask it off, decode the digits, and check the seconds range of 0 through 59.
+        <a href="https://www.nxp.com/products/PCF85263A?tab=Buy_Parametric_Tab">Product page</a>
+        · <a href="https://www.nxp.com/docs/en/data-sheet/PCF85263A.pdf#page=14">Data sheet §7.2</a></li>
+      <li><strong>COBOL records.</strong> IBM Enterprise COBOL for z/OS 6.5 still supports packed
+        decimal under <code>COMP-3</code>. The rightmost nibble holds a sign code. For a signed
+        five-digit field with two fractional digits, <code>12 34 5D</code> represents −123.45 with the
+        preferred negative sign. The record schema supplies the scale.
+        <a href="https://www.ibm.com/docs/en/cobol-zos/6.5.0?topic=clause-data-categories-picture-rules">Data categories</a>
+        · <a href="https://www.ibm.com/docs/en/cobol-zos/6.4.0?topic=arithmetic-formats-numeric-data">Packed storage</a>
+        · <a href="https://www.ibm.com/docs/en/cobol-zos/6.4.0?topic=arithmetic-sign-representation-zoned-packed-decimal-data">Sign conventions</a></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="pc-at">
+    <h2 id="pc-at">The PC/AT BIOS clock interface</h2>
+    <p>A program running in a DOS-era environment could call the BIOS with <code>INT 1Ah</code>.
+      On a PC/AT-compatible BIOS, <code>AH=02h</code> reads hours, minutes, and seconds as packed BCD
+      in <code>CH</code>, <code>CL</code>, and <code>DH</code>. Check the carry flag for failure before
+      decoding those registers. <code>AH=04h</code> reads the century, year, month, and day in
+      <code>CH</code>, <code>CL</code>, <code>DH</code>, and <code>DL</code>.
+      <a href="https://bitsavers.computerhistory.org/pdf/ibm/pc/ps2/PS2_and_PC_BIOS_Interface_Technical_Reference_Apr87.pdf">IBM BIOS Interface Technical Reference, INT 1Ah</a></p>
+    <p>With <code>AH=06h</code>, the caller supplies an alarm time as packed BCD in
+      <code>CH</code>, <code>CL</code>, and <code>DH</code>. When the clock raises hardware interrupt
+      <code>IRQ 8</code>, the PC/AT BIOS interrupt service routine at vector <code>70h</code> handles it.
+      For an alarm event it invokes the user alarm handler at <code>INT 4Ah</code>.
+      <a href="https://bitsavers.trailing-edge.com/pdf/ibm/pc/at/1502494_PC_AT_Technical_Reference_Mar84.pdf">IBM PC/AT BIOS listing, RTC alarm and interrupt handler</a></p>
+  </section>
+
+  <section aria-labelledby="dos-practice">
+    <h2 id="dos-practice">What DOS-era programs did with BCD</h2>
+    <p><strong>Clock display and arithmetic.</strong> A program displaying <code>18:07:42</code> can take
+      the two digits from each BIOS clock byte, <code>0x18</code>, <code>0x07</code>, and <code>0x42</code>,
+      and turn each digit into a character by adding it to <code>'0'</code>. For elapsed-time arithmetic,
+      decode to binary integer seconds first. The published MS-DOS 1.25 clock I/O routines used
+      <code>AAD</code> to combine unpacked digits when reading and <code>AAM</code> to split them before
+      packing when writing. That conversion took place inside the driver.
+      <a href="https://github.com/microsoft/MS-DOS/blob/main/v1.25/source/IO.ASM">MS-DOS 1.25 clock I/O source</a></p>
+    <p><strong>Business arithmetic.</strong> Borland offered TURBO-BCD, a version of Turbo Pascal 3
+      for DOS with BCD arithmetic for <code>Real</code> values. Decimal arithmetic can represent a value
+      such as <code>0.1</code> exactly when it has enough precision and exponent range. Microsoft BASIC PDS
+      7 also offered <code>CURRENCY</code>, which fixed the scale at four decimal places. That gave business
+      programs a fixed decimal unit for exact amounts that fit.
+      <a href="https://bitsavers.trailing-edge.com/pdf/borland/turbo_pascal/Turbo_Pascal_Version_3.0_Reference_Manual_1986.pdf">Borland
+      Turbo Pascal 3 reference, Chapter 23</a> ·
+      <a href="https://ftp.zx.net.nz/pub/Patches/ftp.microsoft.com/MISC/KB/en-us/45/166.HTM">Microsoft
+      BASIC numeric format notes</a></p>
+  </section>
+
+  <section aria-labelledby="x86">
+    <h2 id="x86">Native x86 decimal instructions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Instructions</th><th scope="col">What they do</th><th scope="col">64-bit mode</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>DAA</code>, <code>DAS</code></th><td>Adjust a packed two-digit result
+            in <code>AL</code> after binary addition or subtraction.</td><td>Invalid</td></tr>
+          <tr><th scope="row"><code>AAA</code>, <code>AAS</code></th><td>Adjust after adding or subtracting
+            unpacked BCD digits, where each digit occupies a byte.</td><td>Invalid</td></tr>
+          <tr><th scope="row"><code>AAM</code>, <code>AAD</code></th><td>Split a binary result into unpacked digits,
+            or combine unpacked tens and ones as <code>10 × AH + AL</code>.</td><td>Invalid</td></tr>
+          <tr><th scope="row"><code>FBLD</code>, <code>FBSTP</code></th><td>Convert between x87 extended precision
+            and its own 10-byte format holding 18 digits and a sign. <code>FBSTP</code> rounds to an integer
+            using the x87 rounding control.</td><td>Valid</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The six integer adjust instructions remain defined in legacy and compatibility modes.
+      For packed addition, <code>ADD</code> on <code>0x09</code> and <code>0x01</code> puts
+      <code>0x0a</code> in <code>AL</code>. <code>DAA</code> adjusts it to packed <code>0x10</code>.
+      <a href="https://cdrdv2-public.intel.com/835757/325383-sdm-vol-2abcd.pdf">Intel instruction reference</a></p>
+    <p>For a total already stored in packed BCD, start at the least significant byte. Adjust each sum
+      with <code>DAA</code>, then use <code>ADC</code> to carry into the next byte. The low byte holds
+      the tens and ones, so its carry adds one hundred to the total.
+      <a href="https://msarchive.pcjs.org/mspl13/masm/mpguide/">Microsoft MASM 6.0 programmer’s guide, §6.4.2.2</a></p>
+    <details>
+      <summary>Try a decimal carry</summary>
+      <p>Predict <code>AL</code> after <code>ADD</code> on <code>0x99</code> and <code>0x01</code>.
+        Then predict <code>AL</code> and the carry flag after <code>DAA</code>.</p>
+      <details>
+        <summary>Check the instruction trace</summary>
+        <p>After <code>ADD</code>, <code>AL</code> is <code>0x9a</code>. After <code>DAA</code>, it is
+          <code>0x00</code> with carry set. In a two-byte total, the next byte receives that carry and
+          becomes <code>0x01</code> if its two input bytes were zero.</p>
+      </details>
+    </details>
+  </section>
+
+  <section aria-labelledby="choose">
+    <h2 id="choose">Choose the encoding and the scale</h2>
+    <p><strong>BCD says how the digits are stored. Fixed-point says where the point goes.</strong>
+      A packed decimal field with two implied fractional digits is both BCD and fixed-point. You could
+      decode <code>12 34 5D</code> from the COBOL example to the ordinary binary integer
+      <code>-12345</code> and keep exactly the same meaning, −123.45.</p>
+    <ul>
+      <li><strong>Use packed BCD at an interface that specifies decimal digits.</strong> Preserve the
+        digit layout when reading or writing a clock register or a packed record. Each byte carries two
+        digits. A plain unsigned binary byte has more possible values.</li>
+      <li><strong>Use scaled integers when the increments are fixed and the range is known.</strong>
+        Stripe amounts use integer units such as cents for USD. FreeType uses binary 16.16 scale factors
+        to turn font design units into fractional pixels. Choose the scale before the arithmetic and
+        define how to round fractions of that unit.
+        <a href="https://docs.stripe.com/currencies#specify-amounts-in-api-requests">Stripe amount units</a>
+        · <a href="https://freetype.org/freetype2/docs/reference/ft2-computations.html#ft_mulfix">FreeType arithmetic</a></li>
+      <li><strong>Use binary floating-point when magnitudes span a wide range and bounded rounding
+        error is acceptable.</strong> The exponent adjusts the scale for each number.
+        For example, <code>DGEMM</code> multiplies matrices in double precision for numerical computing.
+        Check the needs of the algorithm and its error budget.
+        <a href="https://www.netlib.org/lapack/explore-html/dd/d09/group__gemm_ga1e899f8453bcbfde78e91a86a2dab984.html">Reference
+        BLAS DGEMM</a></li>
+    </ul>
+    <p>When exact decimal increments matter and values need different scales, explore decimal
+      floating-point. IEEE 754 decimal formats pair a coefficient with a decimal exponent. You still
+      need a rounding rule for results such as 1/3.
+      <a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019 §3.5</a></p>
+  </section>
+
+  <section aria-labelledby="exercises">
+    <h2 id="exercises">Exercises</h2>
+    <div class="exercise">
+      <h3>1. Read a clock register</h3>
+      <p>The PCF85263A seconds register returns <code>0xd9</code>. Give the oscillator-stop bit
+        and the seconds digits. Would the register value <code>0x69</code> pass both the BCD digit check
+        and the seconds range check?</p>
+      <details>
+        <summary>Check the register interpretation</summary>
+        <p><code>0xd9 &amp; 0x80</code> is nonzero, so the oscillator-stop bit is set.
+          <code>0xd9 &amp; 0x7f</code> is <code>0x59</code>, which decodes to 59. Treat the reading
+          as suspect because of the stop flag. <code>0x69</code> has two valid digits and
+          fails the seconds range check.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>2. Write a two-digit codec</h3>
+      <p>Write <code>bool bcd_byte_decode(uint8_t packed, unsigned *result)</code> and
+        <code>bool bcd_byte_encode(unsigned value, uint8_t *result)</code>. Use shifts and masks to
+        unpack the digits. Use division and remainder by ten to get tens and ones when encoding.</p>
+      <p>Each function receives a valid output pointer. Return <code>true</code> and write the result
+        on success. Reject a nibble above 9 or a value above 99 and leave the output alone. Round-trip
+        every value from 0 to 99, then try decoding <code>0xa9</code> and <code>0x9a</code> and
+        encoding <code>100</code>.</p>
+      <details>
+        <summary>Compare with a runnable solution</summary>
+        <p>Save the code as <code>bcd.c</code>.</p>
+        <pre><code id="solution-c">#include &lt;assert.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+/* Decode two packed BCD digits into an integer using a valid result pointer.
+ * Return false and leave the result unchanged if either digit exceeds 9.
+ */
+bool bcd_byte_decode(uint8_t packed, unsigned *result)
+{
+    const unsigned tens = packed &gt;&gt; 4;
+    const unsigned ones = packed &amp; 0x0Fu;
+
+    if (tens &gt; 9u || ones &gt; 9u) {
+        return false;
+    }
+
+    *result = tens * 10u + ones;
+    return true;
+}
+
+/* Pack an integer from 0 through 99 into two BCD digits using a valid
+ * result pointer. Return false and leave the result unchanged above 99.
+ */
+bool bcd_byte_encode(unsigned value, uint8_t *result)
+{
+    if (value &gt; 99u) {
+        return false;
+    }
+
+    const unsigned tens = value / 10u;
+    const unsigned ones = value % 10u;
+    *result = (uint8_t)((tens &lt;&lt; 4) | ones);
+    return true;
+}
+
+int main(void)
+{
+    unsigned value;
+    if (!bcd_byte_decode(0x42, &amp;value)) {
+        return 1;
+    }
+    printf("%u\n", value);
+
+    uint8_t packed;
+    if (!bcd_byte_encode(value, &amp;packed)) {
+        return 1;
+    }
+    printf("0x%02X\n", (unsigned)packed);
+
+    const bool rejected = !bcd_byte_decode(0x4A, &amp;value) &amp;&amp; value == 42u;
+    assert(rejected);
+    return rejected ? 0 : 1;
+}</code></pre>
+        <pre><code>cc -std=c11 -Wall -Wextra -pedantic bcd.c -o bcd
+./bcd</code></pre>
+        <pre><code id="solution-output">42
+0x42</code></pre>
+      </details>
+    </div>
+    <div class="exercise">
+      <h3>3. Pick a representation for each job</h3>
+      <p>A data logger reads a BCD clock, archives voltages to the nearest millivolt, and fits a calibration
+        curve. Where would you use BCD, scaled integers, and floating-point?</p>
+      <details>
+        <summary>Compare one design</summary>
+        <p>Decode BCD at the clock interface. Store each archived voltage as an integer count of
+          millivolts. Use <code>double</code> for the curve fit if its precision meets the error budget,
+          then apply the chosen rounding rule when a result returns to the archive.</p>
+      </details>
+    </div>
+  </section>
+  <footer>
+    Bring a register or record whose documentation uses BCD and we can work through its field layout.
+    <a href="../../reference/ieee-754-study-plan.html#decimal">See the IEEE decimal study plan</a>.
+  </footer>
+</main>
+</body>
+</html>
