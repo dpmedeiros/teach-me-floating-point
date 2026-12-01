@@ -127,6 +127,63 @@ figure { margin: 1.2rem 0; }
   background: var(--surface);
 }
 
+.practice-ui fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.practice-ui legend {
+  max-width: 100%;
+  margin: 0.1rem 0 0.75rem;
+  padding: 0;
+}
+
+.practice-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.7rem;
+}
+
+.practice-field label, .practice-field small { display: block; font-size: 0.83rem; }
+.practice-field label { margin-bottom: 0.2rem; font-weight: 650; }
+.practice-field small:not(:empty) { margin-top: 0.25rem; color: var(--muted); }
+.practice-field input[aria-invalid="true"] + small { color: var(--sign); }
+
+.practice-field input, .practice-actions button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.3rem;
+  background: var(--code);
+  color: var(--text);
+  font: inherit;
+}
+
+.practice-field input { width: 100%; }
+.practice-field input[aria-invalid="true"] { border-color: var(--sign); }
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.practice-actions button { cursor: pointer; font-size: 0.85rem; font-weight: 650; }
+.practice-actions button:hover { border-color: var(--link); }
+.practice-actions button[type="submit"] { border-color: var(--link); background: var(--link); color: var(--code); }
+.practice-actions button[type="submit"]:hover { background: var(--exponent); }
+
+.practice-result { margin: 0; overflow-wrap: anywhere; }
+.practice-result:not(:empty) {
+  margin-top: 0.75rem;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--line);
+  font-size: 0.93rem;
+}
+
 details { margin-top: 0.75rem; }
 summary { width: fit-content; cursor: pointer; color: var(--link); font-weight: 650; }
 
@@ -180,6 +237,8 @@ footer {
   table { line-height: 1.2; }
   th, td { padding-block: 2pt; }
   .lede { max-width: none; margin-block: 0.6rem 0.75rem; font-size: 10.5pt; }
+  .practice-ui { display: none; }
+  [data-practice-fallback][hidden] { display: block; }
   footer { margin-top: 1rem; }
   @page { margin: 13mm; }
 }

@@ -11,6 +11,7 @@
   <nav aria-label="Course">
     <a href="../lessons/0001-inside-a-c-float.html">Inside a C float</a>
     <a href="../index.html">Course roadmap</a>
+    <a href="#range">Derive the range</a>
   </nav>
   <header>
     <h1>IEEE 754 binary32 and binary64</h1>
@@ -63,19 +64,118 @@
     </div>
   </section>
 
-  <section aria-labelledby="landmarks">
-    <h2 id="landmarks">Binary32 landmarks</h2>
+  <section aria-labelledby="range">
+    <h2 id="range">Derive the range of binary32 and binary64</h2>
+    <p>Start with sign bit 0. We’ll find the smallest positive normal, the smallest positive representable
+      value, and the largest finite value. Setting the sign bit of that largest value to 1 gives the most
+      negative finite value.</p>
+
+    <h3>Smallest positive normal</h3>
+    <ol>
+      <li>Pick the smallest normal exponent code, <var>B</var> = 1. Code 0 uses the zero and subnormal rule.</li>
+      <li>Subtract the bias. The lowest normal exponent is 1 − 127 = −126 for binary32 and
+        1 − 1023 = −1022 for binary64.</li>
+      <li>Set every fraction bit to 0. The implied leading 1 gives the smallest normal significand,
+        <code>1.0</code><sub>2</sub>. Multiply it by the scale to get 2<sup>−126</sup> for binary32 and
+        2<sup>−1022</sup> for binary64.</li>
+    </ol>
+
+    <h3>Smallest positive value</h3>
+    <ol>
+      <li>Pick <var>B</var> = 0. The decoder supplies a leading 0 and keeps the scale at 2<sup>1 − bias</sup>,
+        the same scale as the smallest normal.</li>
+      <li>Set just the last fraction bit. An all-zero fraction gives zero, so the smallest positive choice
+        is <var>F</var> = 1. The significand is 1 / 2<sup>t</sup>, where <var>t</var> is the number of stored
+        fraction bits.</li>
+      <li>Multiply by the scale. Binary32 gives 2<sup>−23</sup> × 2<sup>−126</sup> = 2<sup>−149</sup>.
+        Binary64 gives 2<sup>−52</sup> × 2<sup>−1022</sup> = 2<sup>−1074</sup>. Each is the first positive
+        subnormal and the gap from zero to that value.</li>
+    </ol>
+
+    <h3>Largest finite value</h3>
+    <ol>
+      <li>Pick the largest normal exponent code. In each normal exponent group the significand is at least
+        1 and less than 2, so even the largest number in a group is below the first number in the next group.
+        The all-ones exponent is reserved for infinities and NaNs. Use <var>B</var> = 254 for binary32 or
+        2046 for binary64. Subtract the bias to get 254 − 127 = 127 or 2046 − 1023 = 1023.</li>
+      <li>Set every fraction bit to 1. A <var>t</var>-bit unsigned field tops out at 2<sup>t</sup> − 1. Dividing
+        that by 2<sup>t</sup> gives 1 − 2<sup>−t</sup>. Add the implied 1 to get the largest significand,
+        2 − 2<sup>−t</sup>.</li>
+      <li>Multiply by the scale. Binary32 tops out at (2 − 2<sup>−23</sup>) × 2<sup>127</sup>.
+        Binary64 tops out at (2 − 2<sup>−52</sup>) × 2<sup>1023</sup>.</li>
+    </ol>
+
+    <h3>Check the values in C</h3>
+    <p>On the course’s x86-64 target, C’s <code>&lt;float.h&gt;</code> gives these limits for
+      <code>float</code> and <code>double</code>.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th scope="col">Word</th><th scope="col">Meaning</th></tr></thead>
+        <thead><tr><th scope="col">Limit</th><th scope="col">binary32 (<code>float</code>)</th>
+          <th scope="col">binary64 (<code>double</code>)</th></tr></thead>
         <tbody>
-          <tr><td><code>0x80000000</code></td><td>−0</td></tr>
-          <tr><td><code>0x00000001</code></td><td>Smallest positive subnormal, 2<sup>−149</sup></td></tr>
-          <tr><td><code>0x00800000</code></td><td>Smallest positive normal, 2<sup>−126</sup></td></tr>
-          <tr><td><code>0x3f800000</code></td><td>1.0</td></tr>
-          <tr><td><code>0x7f7fffff</code></td><td>Largest finite positive value, (2 − 2<sup>−23</sup>) × 2<sup>127</sup></td></tr>
-          <tr><td><code>0x7f800000</code></td><td>+∞</td></tr>
-          <tr><td><code>0x7fc00000</code></td><td>One quiet NaN encoding on x86</td></tr>
+          <tr><th scope="row">Smallest positive normal</th>
+            <td><code>FLT_MIN</code> ≈ 1.17549 × 10<sup>−38</sup></td>
+            <td><code>DBL_MIN</code> ≈ 2.22507 × 10<sup>−308</sup></td></tr>
+          <tr><th scope="row">Smallest positive value</th>
+            <td><code>FLT_TRUE_MIN</code> ≈ 1.40130 × 10<sup>−45</sup></td>
+            <td><code>DBL_TRUE_MIN</code> ≈ 4.94066 × 10<sup>−324</sup></td></tr>
+          <tr><th scope="row">Largest finite value</th>
+            <td><code>FLT_MAX</code> ≈ 3.40282 × 10<sup>38</sup></td>
+            <td><code>DBL_MAX</code> ≈ 1.79769 × 10<sup>308</sup></td></tr>
+          <tr><th scope="row">Most negative finite value</th>
+            <td><code>-FLT_MAX</code></td><td><code>-DBL_MAX</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="source"><a href="https://standards.ieee.org/ieee/754/6210/">IEEE 754-2019 §3.4 and Table 3.5</a>
+      · <a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 draft §5.2.4.2.2, Example 2</a></p>
+
+    <div class="exercise">
+      <h3>Derive the value just below the smallest normal</h3>
+      <p>In each format, write the exponent code and fraction bits of the largest subnormal. How far is it
+        from the smallest normal? To check in C, compare the difference with <code>FLT_TRUE_MIN</code> and
+        <code>DBL_TRUE_MIN</code>. Use <code>nextafterf</code> and <code>nextafter</code> from
+        <code>&lt;math.h&gt;</code> to step from each smallest normal toward zero. Pass <code>-lm</code>
+        after the source file when you compile on the course’s Linux target.</p>
+      <details>
+        <summary>Show the derivation</summary>
+        <p>Use code 0 and fill the fraction field with ones. The subnormal’s significand is
+          1 − 2<sup>−t</sup>, one fraction step below the smallest normal’s significand of 1. Both use
+          the same scale, so their gap is 2<sup>−t</sup> × 2<sup>1 − bias</sup>. That is 2<sup>−149</sup>
+          for binary32 and 2<sup>−1074</sup> for binary64, exactly the first step above zero in each.</p>
+      </details>
+    </div>
+
+    <div class="exercise">
+      <h3>Derive the limits of a six-bit format</h3>
+      <p>Imagine one sign bit, three exponent bits with bias 3, and two fraction bits. Keep the same rules
+        for the zero and all-ones exponent codes. Find the smallest positive normal, smallest positive
+        subnormal, and largest finite value. Write the three fields for each before you calculate.</p>
+      <details>
+        <summary>Show the fields and values</summary>
+        <ul>
+          <li><code>0 | 001 | 00</code> gives <code>1.00</code><sub>2</sub> × 2<sup>1 − 3</sup> = 1/4.</li>
+          <li><code>0 | 000 | 01</code> gives <code>0.01</code><sub>2</sub> × 2<sup>1 − 3</sup> = 1/16.</li>
+          <li><code>0 | 110 | 11</code> gives <code>1.11</code><sub>2</sub> × 2<sup>6 − 3</sup> = 14.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+
+  <section aria-labelledby="landmarks">
+    <h2 id="landmarks">Landmark encodings</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Value</th><th scope="col">binary32 word</th><th scope="col">binary64 word</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">−0</th><td><code>0x80000000</code></td><td><code>0x8000000000000000</code></td></tr>
+          <tr><th scope="row">Smallest positive subnormal</th><td><code>0x00000001</code></td><td><code>0x0000000000000001</code></td></tr>
+          <tr><th scope="row">Smallest positive normal</th><td><code>0x00800000</code></td><td><code>0x0010000000000000</code></td></tr>
+          <tr><th scope="row">1.0</th><td><code>0x3f800000</code></td><td><code>0x3ff0000000000000</code></td></tr>
+          <tr><th scope="row">Largest finite value</th><td><code>0x7f7fffff</code></td><td><code>0x7fefffffffffffff</code></td></tr>
+          <tr><th scope="row">Most negative finite value</th><td><code>0xff7fffff</code></td><td><code>0xffefffffffffffff</code></td></tr>
+          <tr><th scope="row">+∞</th><td><code>0x7f800000</code></td><td><code>0x7ff0000000000000</code></td></tr>
+          <tr><th scope="row">One quiet NaN encoding on x86</th><td><code>0x7fc00000</code></td><td><code>0x7ff8000000000000</code></td></tr>
         </tbody>
       </table>
     </div>
