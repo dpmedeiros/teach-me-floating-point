@@ -11,6 +11,7 @@
   <nav aria-label="Course">
     <a href="../index.html">Course roadmap</a>
     <a href="../reference/ieee-binary-formats.html">Format reference</a>
+    <a href="#normalize-practice">Exponent practice</a>
     <a href="#exercises">Exercises</a>
   </nav>
 
@@ -37,7 +38,33 @@
     <p>Dividing 21 by 32 gives 0.65625, so the whole significand is 1.65625.
       The <strong>exponent</strong> is 3, so the scale is 2<sup>3</sup>. With the same significand and exponent 2,
       the value is half as large.</p>
+    <h3 id="why-normalize">Why normalize?</h3>
+    <p>All three forms below represent 13.25.</p>
+    <pre><code>  1101.01₂ × 2⁰ = 13.25
+   1.10101₂ × 2³ = 13.25
+   0.110101₂ × 2⁴ = 13.25</code></pre>
+    <p>Normalization chooses the second form, whose significand is at least 1 and less than 2. This fixes
+      where the first 1 goes and gives the value a single choice of significand and exponent.</p>
+    <p>Binary32 uses that fixed position to leave the leading 1 implicit for normal numbers.
+      The 23 stored fraction bits can all carry digits that vary.</p>
     <p class="source"><a href="https://dlmf.nist.gov/3.1">NIST §3.1, normalized binary values</a></p>
+    <div class="exercise" id="normalize-practice">
+      <h3>Practice moving the point</h3>
+      <p>Normalize <code>0.101</code><sub>2</sub>, <code>1.01</code><sub>2</sub>, and
+        <code>101.0</code><sub>2</sub>. They have the same normalized significand. Find the exponent that
+        restores each original value.</p>
+      <details>
+        <summary>Check the exponents</summary>
+        <ul>
+          <li><code>0.101</code><sub>2</sub> = <code>1.01</code><sub>2</sub> × 2<sup>−1</sup>.
+            The point moved one place right, so divide by two to restore the value.</li>
+          <li><code>1.01</code><sub>2</sub> = <code>1.01</code><sub>2</sub> × 2<sup>0</sup>.
+            The point stayed in place.</li>
+          <li><code>101.0</code><sub>2</sub> = <code>1.01</code><sub>2</sub> × 2<sup>2</sup>.
+            The point moved two places left, so multiply by four to restore the value.</li>
+        </ul>
+      </details>
+    </div>
   </section>
 
   <section aria-labelledby="packing">
@@ -64,6 +91,41 @@
       <figcaption>Fields for <code>-13.25f</code>, shown from the most significant bit to the least.</figcaption>
     </figure>
 
+    <p>To recover the actual exponent of a normal binary32 value, subtract the bias.
+      <var>e</var> = <var>B</var> − 127 is negative below 127, zero at 127, and positive above 127.
+      For example, 0.75 is <code>0.11</code><sub>2</sub> = <code>1.1</code><sub>2</sub> × 2<sup>−1</sup>.
+      Its scale is one half, so the actual exponent is −1 and the stored exponent is 126.</p>
+    <div class="exercise">
+      <h3>Read and write the stored exponent</h3>
+      <p>For the fields <code>01111100</code>, <code>01111111</code>, and <code>10000001</code>,
+        find the unsigned code <var>B</var>, the actual exponent <var>e</var>, and the scale
+        2<sup>e</sup>. Then go the other way. What eight bits would you store for <var>e</var> = −4
+        and <var>e</var> = +4?</p>
+      <details>
+        <summary>Check both directions</summary>
+        <ul>
+          <li><code>01111100</code> holds 124. Subtract 127 to get −3, which scales by 1/8.</li>
+          <li><code>01111111</code> holds 127. Subtract 127 to get 0, which scales by 1.</li>
+          <li><code>10000001</code> holds 129. Subtract 127 to get 2, which scales by 4.</li>
+        </ul>
+        <p>Add 127 to −4 to get 123, or <code>01111011</code>. Add 127 to +4 to get 131,
+          or <code>10000011</code>.</p>
+      </details>
+    </div>
+    <p>The sign bit sets the sign of the number. A negative exponent scales its magnitude down.
+      The example <code>-13.25f</code> has sign bit 1 and a positive exponent of 3.</p>
+    <div class="exercise">
+      <h3>Change the sign and predict the exponent</h3>
+      <p>Start with <code>0.0101</code><sub>2</sub>, or 0.3125. Find the sign bit, actual exponent,
+        and stored exponent for <code>0.3125f</code>, then do the same for <code>-0.3125f</code>.
+        Which field changes?</p>
+      <details>
+        <summary>Check the sign and scale</summary>
+        <p>The magnitude is <code>1.01</code><sub>2</sub> × 2<sup>−2</sup>. Both values have
+          <var>e</var> = −2 and <var>B</var> = 125. The sign bit changes from 0 to 1.</p>
+      </details>
+    </div>
+
     <p>Some sources call the full significand the <strong>mantissa</strong>. Others use <em>mantissa</em> for
       the 23 stored fraction bits. In this course, <em>significand</em> means the full multiplier and
       <em>fraction field</em> means the stored bits.</p>
@@ -81,10 +143,43 @@
     <p>Here <code>0x540000 / 2<sup>23</sup></code> is 21/32, so the value is
       −(1 + 21/32) × 8 = −13.25. Adjacent fraction codes within the same normal exponent differ in magnitude by
       2<sup>e − 23</sup>. Each step up in the exponent doubles that gap.</p>
-    <p>Here the value fits exactly. If a value lies between two representable numbers, the rounding rule
+    <p>These values fit exactly. If a value lies between two representable numbers, the rounding rule
       determines which value gets stored.</p>
-    <p>Exponent codes 0 and 255 have separate decoding rules. The
-      <a href="../reference/ieee-binary-formats.html#classes">class table</a> lists them for when you need them.</p>
+
+    <h3 id="skip-normalization">What if you skip normalization?</h3>
+    <p>Suppose you try to store 0.75 as <code>0.11</code><sub>2</sub> × 2<sup>0</sup>. Storing exponent
+      code 127 and fraction bits <code>11</code> followed by zeros selects the normal rule. The decoder
+      supplies a leading 1 and reconstructs <code>1.11</code><sub>2</sub> × 2<sup>0</sup> = 1.75.</p>
+    <p>Normalize to <code>1.1</code><sub>2</sub> × 2<sup>−1</sup> to store 0.75. Use code 126
+      and fraction bits <code>1</code> followed by zeros. The decoder supplies the leading 1 and
+      multiplies the significand by one half.</p>
+    <div class="exercise">
+      <h3>Predict what skipping normalization stores</h3>
+      <p>Try the same mistake with 0.625, which is <code>0.101</code><sub>2</sub>. Use sign bit 0,
+        exponent code 127, and fraction bits <code>101</code> followed by zeros.
+        What value does the word hold? Which exponent code and fraction bits would store 0.625?</p>
+      <details>
+        <summary>Check the reconstructed value</summary>
+        <p>The decoder reconstructs <code>1.101</code><sub>2</sub> × 2<sup>0</sup> = 1.625.
+          For 0.625, use <code>1.01</code><sub>2</sub> × 2<sup>−1</sup>, so the code is 126
+          and the fraction field starts with <code>01</code> followed by zeros.</p>
+      </details>
+    </div>
+    <p>A format could store the leading bit explicitly. Binary32 instead uses the exponent code to tell
+      the decoder which leading bit to supply. Code 0 supplies a leading 0. With a nonzero fraction field
+      it encodes a <strong>subnormal</strong>, a number whose magnitude is smaller than that of the
+      smallest normal. Code 255 also has its own rules.
+      <a href="../reference/ieee-binary-formats.html#classes">Binary32 class table</a></p>
+    <div class="exercise">
+      <h3>Check the normal exponent limits</h3>
+      <p>For stored codes 0, 1, 254, and 255, decide which use the normal decoding rule.
+        Find the actual exponent for each of those.</p>
+      <details>
+        <summary>Check the limits</summary>
+        <p>Code 1 gives <var>e</var> = −126 and code 254 gives <var>e</var> = +127.
+          Codes 0 and 255 use the special decoding rules.</p>
+      </details>
+    </div>
     <p class="source"><a href="https://cdrdv2.intel.com/v1/dl/getContent/671436">Intel architecture manual, Volume 1,
       Chapter 4, single-precision encoding</a></p>
   </section>
