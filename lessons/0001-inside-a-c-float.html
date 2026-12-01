@@ -31,7 +31,10 @@
       <code>1</code> and a separate power of two.</p>
     <div class="equation">1101.01<sub>2</sub> = 1.10101<sub>2</sub> × 2<sup>3</sup></div>
     <p>The <strong>significand</strong> is the whole multiplier <code>1.10101</code><sub>2</sub>. Its
-      <strong>fraction</strong> is the part after the binary point, <code>0.10101</code><sub>2</sub> or 21/32.
+      <strong>fraction</strong> is <code>0.10101</code><sub>2</sub>. The 1 bits are in the first, third,
+      and fifth places after the point. Their weights are 1/2, 1/8, and 1/32.</p>
+    <div class="equation">0.10101<sub>2</sub> = 1/2 + 1/8 + 1/32 = (16 + 4 + 1)/32 = 21/32</div>
+    <p>Dividing 21 by 32 gives 0.65625, so the whole significand is 1.65625.
       The <strong>exponent</strong> is 3, so the scale is 2<sup>3</sup>. With the same significand and exponent 2,
       the value is half as large.</p>
     <p class="source"><a href="https://dlmf.nist.gov/3.1">NIST §3.1, normalized binary values</a></p>
@@ -75,7 +78,7 @@
     <p>To go the other way, read the fraction field as an unsigned integer <var>F</var>. Its binary fraction is
       <var>F</var> / 2<sup>23</sup>. For 1 ≤ <var>B</var> ≤ 254, the value is</p>
     <div class="equation">(−1)<sup>s</sup> × (1 + F / 2<sup>23</sup>) × 2<sup>B − 127</sup></div>
-    <p>Here <code>0x540000 / 2<sup>23</sup></code> is <sup>21</sup>⁄<sub>32</sub>, so the value is
+    <p>Here <code>0x540000 / 2<sup>23</sup></code> is 21/32, so the value is
       −(1 + 21/32) × 8 = −13.25. Adjacent fraction codes within the same normal exponent differ in magnitude by
       2<sup>e − 23</sup>. Each step up in the exponent doubles that gap.</p>
     <p>Here the value fits exactly. If a value lies between two representable numbers, the rounding rule
